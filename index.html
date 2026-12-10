@@ -2,7 +2,7 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <title>Моя 3D модель</title>
+    <title>Моя 3D модель с анимацией</title>
     <style>
       body {
         margin: 0;
@@ -14,7 +14,6 @@
     </style>
   </head>
   <body>
-    <!--Three.js CDN -->
     <script type="importmap">
       {
         "imports": {
@@ -29,9 +28,9 @@
       import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
       import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-      //базовые настройки сцены
+      // 1. Сцена, камера, рендерер
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x222222); // Тёмный фон
+      scene.background = new THREE.Color(0x222222);
 
       const camera = new THREE.PerspectiveCamera(
         75,
@@ -43,21 +42,25 @@
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
+      // Включаем тени (на всякий случай, если они есть в модели)
       renderer.shadowMap.enabled = true;
       document.body.appendChild(renderer.domElement);
 
-      //свет
-      const ambientLight = new THREE.AmbientLight(0xffffff, 1);
+      // 2. Свет
+      const ambientLight = new THREE.AmbientLight(0xffffff, 1.5); // Чуть ярче
       scene.add(ambientLight);
+
       const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
       directionalLight.position.set(5, 10, 7);
+      directionalLight.castShadow = true;
       scene.add(directionalLight);
 
-      //кам
+      // 3. Управление камерой (мышкой)
       const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true; // Плавное торможение камеры
 
-      //загрузка модели с анимацией
-      let mixer; // Сюда сохраним "проигрыватель" анимации
+      // 4. Загрузка модели
+      let mixer;
       const loader = new GLTFLoader();
 
       loader.load(
@@ -65,14 +68,25 @@
         (gltf) => {
           scene.add(gltf.scene);
 
+          // Проверяем, есть ли вообще анимации
           if (gltf.animations && gltf.animations.length > 0) {
-            // Создаём AnimationMixer, привязанный к сцене модели
+            console.log(`Найдено анимаций: ${gltf.animations.length}`);
+
+            // Создаём микшер
             mixer = new THREE.AnimationMixer(gltf.scene);
 
-            const action = mixer.clipAction(gltf.animations[0]);
-            action.play();
+            // ПЕРЕБИРАЕМ ВСЕ АНИМАЦИИ
+            gltf.animations.forEach((clip) => {
+              const action = mixer.clipAction(clip);
+
+              // Настраиваем бесконечный цикл для каждой анимации
+              action.setLoop(THREE.LoopRepeat, Infinity);
+
+              // Запускаем
+              action.play();
+            });
           } else {
-            console.warn("В модели не найдено анимаций!");
+            console.warn("ВНИМАНИЕ: В модели не найдено анимаций!");
           }
         },
         (xhr) => {
@@ -85,22 +99,25 @@
         }
       );
 
+      // 5. Цикл рендеринга
       const clock = new THREE.Clock();
 
       function animate() {
         requestAnimationFrame(animate);
 
+        // Обновляем анимацию (если микшер создан)
         if (mixer) {
-          const delta = clock.getDelta(); // Время, прошедшее с последнего кадра
+          const delta = clock.getDelta();
           mixer.update(delta);
         }
 
-        controls.update(); // Обновляем управление камерой
+        controls.update();
         renderer.render(scene, camera);
       }
 
       animate();
 
+      // 6. Ресайз окна
       window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
